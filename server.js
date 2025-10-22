@@ -1,7 +1,7 @@
 require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
-const nodemailer = require('nodemailer');
+const sgMail = require('@sendgrid/mail');
 
 const app = express();
 app.use(express.json());
@@ -13,20 +13,11 @@ app.use(cors({
   ].filter(Boolean)
 }));
 
-// ✅ SendGrid transporter configuration
-const transporter = nodemailer.createTransport({
-  service: 'SendGrid',
-  auth: {
-    user: 'apikey', // must literally be the string 'apikey'
-    pass: process.env.SENDGRID_API_KEY
-  }
-});
+// ✅ SendGrid API key setup
+sgMail.setApiKey(process.env.SENDGRID_API_KEY);
 
-// Verify connection
-transporter.verify((err) => {
-  if (err) console.error('SendGrid verification failed:', err.message);
-  else console.log('✅ SendGrid ready to send mail from', process.env.MAIL_FROM);
-});
+// Log to confirm server start
+console.log('Server starting...');
 
 // ✅ API route
 app.post('/api/contact', async (req, res) => {
@@ -36,36 +27,32 @@ app.post('/api/contact', async (req, res) => {
     return res.status(400).json({ success: false, error: 'Missing required fields' });
   }
 
-  try {
-    await transporter.sendMail({
-      from: process.env.MAIL_FROM,
-      to: process.env.MAIL_TO,
-      replyTo: email,
-      subject: `New Contact Form Submission from ${name}`,
-      text: `Name: ${name}\nEmail: ${email}\nPhone: ${phone}\nMessage: ${message}`,
-      html: `
-        <h3>New Contact Form Submission</h3>
-        <p><strong>Name:</strong> ${name}</p>
-        <p><strong>Email:</strong> ${email}</p>
-        <p><strong>Phone:</strong> ${phone || 'N/A'}</p>
-        <p><strong>Message:</strong></p>
-        <p>${message}</p>
-      `,
-      headers: {
-        'X-Entity-Ref-ID': 'contact-form'
-      }
-    });
+  const msg = {
+    to: process.env.MAIL_TO,
+    from: process.env.MAIL_FROM,
+    replyTo: email,
+    subject: `New Contact Form Submission from ${name}`,
+    text: `Name: ${name}\nEmail: ${email}\nPhone: ${phone || 'N/A'}\nMessage: ${message}`,
+    html: `
+      <h3>New Contact Form Submission</h3>
+      <p><strong>Name:</strong> ${name}</p>
+      <p><strong>Email:</strong> ${email}</p>
+      <p><strong>Phone:</strong> ${phone || 'N/A'}</p>
+      <p><strong>Message:</strong></p>
+      <p>${message}</p>
+    `
+  };
 
+  try {
+    await sgMail.send(msg);
+    console.log(`✅ Email sent from ${email} to ${process.env.MAIL_TO}`);
     res.json({ success: true, message: 'Email sent successfully' });
   } catch (err) {
-    console.error('SendGrid send error:', err.message);
-    res.status(500).json({
-      success: false,
-      error: 'Email send error',
-      detail: err.message
-    });
+    console.error('SendGrid API send error:', err.message);
+    res.status(500).json({ success: false, error: 'Email send error', detail: err.message });
   }
 });
 
+// ✅ Listen on Render port
 const PORT = process.env.PORT || 3001;
 app.listen(PORT, () => console.log(`🚀 API server running on port ${PORT}`));
