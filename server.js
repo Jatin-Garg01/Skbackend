@@ -7,6 +7,7 @@ const app = express();
 app.use(express.json());
 app.use(cors({
   origin: [
+    "https://shubhamkhunger.com",
     'http://localhost:5173', // Vite dev
     process.env.FRONTEND_ORIGIN || '' // set your deployed frontend origin
   ].filter(Boolean)
