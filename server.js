@@ -8,55 +8,64 @@ app.use(express.json());
 app.use(cors({
   origin: [
     "https://shubhamkhunger.com",
-    'http://localhost:5173', // Vite dev
-    process.env.FRONTEND_ORIGIN || '' // set your deployed frontend origin
+    "http://localhost:5173",
+    process.env.FRONTEND_ORIGIN || ""
   ].filter(Boolean)
 }));
 
-// Nodemailer transporter (Gmail App Password recommended)
+// ✅ SendGrid transporter configuration
 const transporter = nodemailer.createTransport({
-  host: 'smtp.gmail.com',
-  port: 465,
-  secure: true,
+  service: 'SendGrid',
   auth: {
-    user: process.env.MAIL_USER,
-    pass: process.env.MAIL_PASS,
-  },
-});
-
-// Verify SMTP connection on startup
-transporter.verify((err, success) => {
-  if (err) {
-    console.error('SMTP verify failed:', err && err.message ? err.message : err);
-  } else {
-    console.log('SMTP ready:', success);
+    user: 'apikey', // must literally be the string 'apikey'
+    pass: process.env.SENDGRID_API_KEY
   }
 });
 
-// API endpoint
+// Verify connection
+transporter.verify((err) => {
+  if (err) console.error('SendGrid verification failed:', err.message);
+  else console.log('✅ SendGrid ready to send mail from', process.env.MAIL_FROM);
+});
+
+// ✅ API route
 app.post('/api/contact', async (req, res) => {
   const { name, email, phone, message } = req.body;
+
+  if (!name || !email || !message) {
+    return res.status(400).json({ success: false, error: 'Missing required fields' });
+  }
+
   try {
     await transporter.sendMail({
-      from: process.env.MAIL_USER,
-      replyTo: email,
+      from: process.env.MAIL_FROM,
       to: process.env.MAIL_TO,
+      replyTo: email,
       subject: `New Contact Form Submission from ${name}`,
       text: `Name: ${name}\nEmail: ${email}\nPhone: ${phone}\nMessage: ${message}`,
-      html: `<p><strong>Name:</strong> ${name}</p>
-             <p><strong>Email:</strong> ${email}</p>
-             <p><strong>Phone:</strong> ${phone}</p>
-             <p><strong>Message:</strong><br>${message}</p>`
+      html: `
+        <h3>New Contact Form Submission</h3>
+        <p><strong>Name:</strong> ${name}</p>
+        <p><strong>Email:</strong> ${email}</p>
+        <p><strong>Phone:</strong> ${phone || 'N/A'}</p>
+        <p><strong>Message:</strong></p>
+        <p>${message}</p>
+      `,
+      headers: {
+        'X-Entity-Ref-ID': 'contact-form'
+      }
     });
-    res.json({ success: true });
+
+    res.json({ success: true, message: 'Email sent successfully' });
   } catch (err) {
-    const detail = err && (err.message || err.response || err.toString());
-    console.error('Nodemailer send error:', detail);
-    res.status(500).json({ success: false, error: 'Email send error', detail });
+    console.error('SendGrid send error:', err.message);
+    res.status(500).json({
+      success: false,
+      error: 'Email send error',
+      detail: err.message
+    });
   }
 });
 
 const PORT = process.env.PORT || 3001;
-app.listen(PORT, () => {
-  console.log(`API server running on port ${PORT}`);
-});
+app.listen(PORT, () => console.log(`🚀 API server running on port ${PORT}`));
